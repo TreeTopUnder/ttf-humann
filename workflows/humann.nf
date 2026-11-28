@@ -64,6 +64,7 @@ workflow TTF_HUMANN {
     ch_humann_util_archive
     ch_humann_util_dir
     regroup_list
+    host_index_path
 
     main:
     ch_versions      = Channel.empty()
@@ -81,7 +82,7 @@ workflow TTF_HUMANN {
     ch_reads         = FASTP.out.reads
 
     if (!params.skip_host_removal) {
-        if (isArchivePath(params.host_bowtie2_index)) {
+        if (isArchivePath(host_index_path)) {
             UNTAR_HOST_INDEX(ch_host_index_archive)
             ch_host_index = UNTAR_HOST_INDEX.out.untar
             ch_versions   = ch_versions.mix(UNTAR_HOST_INDEX.out.versions)
