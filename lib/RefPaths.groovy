@@ -3,12 +3,13 @@ class RefPaths {
         if (path == null) {
             return null
         }
-        def value = path.toString().trim()
-        if (!value) {
+        def raw = path.toString().trim()
+        if (!raw) {
             return null
         }
-        while (value.endsWith('/') && !value.endsWith('://')) {
-            value = value.substring(0, value.length() - 1)
+        def value = raw.replaceAll(/\/+$/, '')
+        if (raw.contains('://') && value.endsWith(':')) {
+            return value + '//'
         }
         return value
     }

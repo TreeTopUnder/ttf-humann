@@ -127,7 +127,7 @@ jobs:
             --taxonomic_profiles tests/fixtures/profiles \
             --humann_nucleotide_db "$NUC" \
             --humann_protein_db "$PROT" \
-            --humann_regroup '' \
+            --humann_regroup none \
             --outdir results_docker
       - name: Confirm published HUMAnN outputs
         run: |

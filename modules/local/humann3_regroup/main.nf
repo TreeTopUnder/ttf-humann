@@ -1,6 +1,7 @@
 // Local copy of nf-core/humann3/regroup, patched for HUMAnN 3.9.
 // Changes vs nf-core: container/conda pin 3.9, versions.yml, groups carried on
-// the sample tuple, utility mapping via humann_config (HUMAnN 3.9).
+// the sample tuple, utility mapping set in-memory (HUMAnN 3.9 config file is
+// not writable in non-root containers).
 
 process HUMANN3_REGROUP {
     tag "${meta.id}:${group}"
@@ -38,9 +39,17 @@ process HUMANN3_REGROUP {
     fi
 
     export HOME="\${HOME:-/tmp}"
-    humann_config --update database_folders utility_mapping "\${UTIL_DB}"
+    export HUMANN_UTILITY_MAPPING="\${UTIL_DB}"
 
-    humann_regroup_table \\
+    printf '%s\\n' \\
+        'import os, sys' \\
+        'import humann.config as config' \\
+        'config.utility_mapping_database = os.environ["HUMANN_UTILITY_MAPPING"]' \\
+        'from humann.tools.regroup_table import main' \\
+        'sys.exit(main())' \\
+        > run_regroup.py
+
+    python run_regroup.py \\
         --input input.tsv \\
         --output ${prefix}.tsv \\
         --groups ${group} \\

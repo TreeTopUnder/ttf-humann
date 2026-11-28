@@ -12,7 +12,8 @@ patched in `modules/nf-core` because:
    does not use (it collates `versions.yml` like ttf-metaphlan).
 3. HUMAnN is given a concatenated FASTQ plus `--taxonomic-profile`, and
    temp dirs are deleted (`--remove-temp-output`). Utility mapping for
-   regroup is pointed at `--humann_utility_mapping` with `humann_config`.
+   regroup is pointed at `--humann_utility_mapping` in-memory (the HUMAnN
+   config file is not writable in non-root containers).
 
 `cat_fastq` concatenates paired FASTQs (gzip-concat) for HUMAnN.
 `humann_join_tables` builds cohort tables from per-sample outputs.

@@ -16,7 +16,13 @@ include { HUMANN3_REGROUP } from '../modules/local/humann3_regroup/main'
 include { HUMANN_JOIN_TABLES } from '../modules/local/humann_join_tables/main'
 
 def isArchivePath(path) {
-    return RefPaths.isArchive(path)
+    if (path == null) {
+        return false
+    }
+    def value = path.toString().trim()
+    def idx = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'))
+    def base = (idx >= 0 ? value.substring(idx + 1) : value).toLowerCase()
+    return base.endsWith('.tar.gz') || base.endsWith('.tgz') || base.endsWith('.tar')
 }
 
 def resolveTaxonomicProfile(id, raw) {

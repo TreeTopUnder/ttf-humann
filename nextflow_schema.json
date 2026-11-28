@@ -129,7 +129,7 @@
                 "humann_regroup": {
                     "type": "string",
                     "default": "uniref90_rxn",
-                    "description": "Comma-separated humann_regroup_table --groups values (e.g. uniref90_rxn or uniref90_ko,uniref90_level4ec). Empty string skips regrouping.",
+                    "description": "Comma-separated humann_regroup_table --groups values (e.g. uniref90_rxn or uniref90_ko,uniref90_level4ec). Use none to skip regrouping (an empty CLI value is coerced to a boolean by Nextflow).",
                     "fa_icon": "fas fa-layer-group"
                 }
             }

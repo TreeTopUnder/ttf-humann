@@ -30,7 +30,7 @@ The only required CLI parameters are `--input` and `--outdir`. Database location
 | `--outdir` | required | Output directory (local or `s3://`) |
 | `--skip_host_removal` | `false` | Skip Bowtie2 host removal |
 | `--humann_renorm_units` | `cpm` | `humann_renorm_table --units` (`cpm` or `relab`) |
-| `--humann_regroup` | `uniref90_rxn` | Comma-separated `humann_regroup_table --groups` (e.g. `uniref90_ko,uniref90_level4ec`). Empty skips regrouping |
+| `--humann_regroup` | `uniref90_rxn` | Comma-separated `humann_regroup_table --groups` (e.g. `uniref90_ko,uniref90_level4ec`). `--humann_regroup none` skips regrouping |
 
 Hidden database defaults (override only for local copies or tests):
 

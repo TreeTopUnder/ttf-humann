@@ -31,12 +31,33 @@ def helpMessage() {
     )
 }
 
+def normalizeRefPath(path) {
+    if (path == null) {
+        return null
+    }
+    def raw = path.toString().trim()
+    if (!raw) {
+        return null
+    }
+    def value = raw.replaceAll(/\/+$/, '')
+    if (raw.contains('://') && value.endsWith(':')) {
+        return value + '//'
+    }
+    return value
+}
+
 def isArchive(path) {
-    return RefPaths.isArchive(path)
+    def value = normalizeRefPath(path)
+    if (!value) {
+        return false
+    }
+    def idx = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'))
+    def base = (idx >= 0 ? value.substring(idx + 1) : value).toLowerCase()
+    return base.endsWith('.tar.gz') || base.endsWith('.tgz') || base.endsWith('.tar')
 }
 
 def asRefFile(path) {
-    def value = RefPaths.normalize(path)
+    def value = normalizeRefPath(path)
     if (!value) {
         return null
     }
@@ -86,10 +107,12 @@ def createFastqChannel(LinkedHashMap row) {
 }
 
 def parseRegroupList(raw) {
-    if (raw == null) {
+    if (raw == null || raw instanceof Boolean) {
         return []
     }
-    return raw.toString().split(',').collect { it.trim() }.findAll { it }
+    return raw.toString().split(',').collect { it.trim() }.findAll { token ->
+        token && !['none', 'skip', 'false', 'true', 'null'].contains(token.toLowerCase())
+    }
 }
 
 workflow {
