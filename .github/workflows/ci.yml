@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  scripts:
+    name: Script unit tests and schema validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: "24.10.4"
+      - name: Install test dependencies
+        run: pip install jsonschema nf-core
+      - name: Forbid nf-schema / nf-validation plugin and validation block
+        run: |
+          set -euo pipefail
+          if grep -E "id[[:space:]]*['\"]nf-schema|id[[:space:]]*['\"]nf-validation" nextflow.config; then
+            echo "nf-schema/nf-validation plugin is forbidden (prod Nextflow fails with failUnrecognisedParams)"
+            exit 1
+          fi
+          if grep -E '^[[:space:]]*validation[[:space:]]*\{' nextflow.config; then
+            echo "validation { } block is forbidden (prod Nextflow fails with failUnrecognisedParams)"
+            exit 1
+          fi
+          echo "nextflow.config has no nf-schema plugin and no validation block"
+      - name: Run helper-script tests
+        run: python tests/test_scripts.py
+      - name: Lint nextflow schema
+        run: nf-core pipelines schema lint
+
+  lint:
+    name: Nextflow lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: "25.10.3"
+      - name: Nextflow lint (v1 parser)
+        run: NXF_SYNTAX_PARSER=v1 nextflow lint .
+
+  stub-run:
+    name: Nextflow stub-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: "24.10.4"
+      - name: AWS Batch config must not require aws_queue and must disable docker
+        run: |
+          nextflow config -profile awsbatch > awsbatch.cfg
+          grep -A2 '^docker {' awsbatch.cfg | grep -q 'enabled = false'
+          ! grep -q "process.queue" awsbatch.cfg
+          ! grep -q "aws_queue is required" awsbatch.cfg
+          ! grep -q "Missing required parameter --aws_queue" awsbatch.cfg
+      - name: Stub-run with host removal and MetaPhlAn
+        run: NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run --outdir results_host
+      - name: Stub-run skipping host removal
+        run: NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run --skip_host_removal --outdir results_nohost
+      - name: Stub-run with precomputed taxonomic profiles
+        run: NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run --taxonomic_profiles tests/fixtures/profiles --outdir results_profiles
+      - name: Confirm expected stub outputs
+        run: |
+          set -euo pipefail
+          test -f results_host/pipeline_info/software_versions.yml
+          test -f results_host/qc/fastp/sample1.fastp.json
+          test -f results_host/qc/fastp/sample1.fastp.html
+          test -f results_host/host_removal/sample1.bowtie2.log
+          test -f results_host/metaphlan/sample1_profile.txt
+          test -f results_host/humann/sample1/sample1_genefamilies.tsv.gz
+          test -f results_host/humann/sample1/sample1_pathabundance.tsv.gz
+          test -f results_host/humann/sample1/sample1_pathcoverage.tsv.gz
+          test -f results_host/humann/joined/genefamilies.tsv
+          test -f results_host/humann/joined/pathabundance.tsv
+          test -f results_host/humann/joined/pathcoverage.tsv
+          test -f results_host/humann/joined/genefamilies_cpm.tsv
+          test -f results_host/humann/joined/pathabundance_cpm.tsv
+          test -f results_host/humann/joined/genefamilies_uniref90_rxn.tsv
+          test -f results_host/multiqc/multiqc_report.html
+          test ! -e results_nohost/host_removal/sample1.bowtie2.log
+          test -f results_nohost/humann/joined/genefamilies.tsv
+          test ! -e results_profiles/metaphlan/sample1_profile.txt
+          test -f results_profiles/humann/joined/genefamilies.tsv
+          test ! -d results_host/humann/sample1/sample1_humann_temp
+
+  docker:
+    name: Docker test run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: "24.10.4"
+      - name: Download HUMAnN demo databases (not the full ChocoPhlAn/UniRef set)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/humann_demo"
+          docker pull quay.io/biocontainers/humann:3.9--py312hdfd78af_0
+          docker run --rm \
+            -v "$HOME/humann_demo:/dbs" \
+            quay.io/biocontainers/humann:3.9--py312hdfd78af_0 \
+            bash -lc 'humann_databases --download chocophlan DEMO /dbs && humann_databases --download uniref DEMO_diamond /dbs'
+          echo "Demo DB tree:"
+          find "$HOME/humann_demo" -maxdepth 3 -type d
+          NUC=$(find "$HOME/humann_demo" -type d -name 'chocophlan' | head -n1)
+          PROT=$(find "$HOME/humann_demo" -type d \( -name 'uniref' -o -name '*diamond*' \) | head -n1)
+          test -n "$NUC"
+          test -n "$PROT"
+          echo "NUC=$NUC" >> "$GITHUB_ENV"
+          echo "PROT=$PROT" >> "$GITHUB_ENV"
+      - name: Real run with demo DBs, skip host, precomputed MetaPhlAn profiles
+        run: |
+          set -euo pipefail
+          NXF_SYNTAX_PARSER=v1 nextflow run . \
+            -profile test,docker \
+            --skip_host_removal \
+            --taxonomic_profiles tests/fixtures/profiles \
+            --humann_nucleotide_db "$NUC" \
+            --humann_protein_db "$PROT" \
+            --humann_regroup '' \
+            --outdir results_docker
+      - name: Confirm published HUMAnN outputs
+        run: |
+          set -euo pipefail
+          test -f results_docker/pipeline_info/software_versions.yml
+          test -f results_docker/qc/fastp/sample1.fastp.json
+          test -f results_docker/humann/sample1/sample1_genefamilies.tsv.gz
+          test -f results_docker/humann/sample1/sample1_pathabundance.tsv.gz
+          test -f results_docker/humann/joined/genefamilies.tsv
+          test -f results_docker/humann/joined/pathabundance.tsv
+          test -f results_docker/humann/joined/pathcoverage.tsv
+          test -f results_docker/humann/joined/genefamilies_cpm.tsv
+          test -f results_docker/multiqc/multiqc_report.html
+          grep -q 'ttf-humann' results_docker/pipeline_info/software_versions.yml
+          test ! -e results_docker/host_removal/sample1.bowtie2.log
+          test ! -d results_docker/humann/sample1/sample1_humann_temp
+          python3 - <<'PY'
+          from pathlib import Path
+          gf = Path("results_docker/humann/joined/genefamilies.tsv").read_text().splitlines()
+          assert gf, "joined genefamilies is empty"
+          header = gf[0].split("\t")
+          assert header[0] in {"Gene Family", "# Gene Family"}
+          assert "sample1" in header and "sample2" in header
+          PY
+      - name: Dump Nextflow log on failure
+        if: failure()
+        run: |
+          ls -la .nextflow.log results_docker 2>/dev/null || true
+          if [ -f .nextflow.log ]; then cat .nextflow.log; fi
+          ls -la work 2>/dev/null | head || true
