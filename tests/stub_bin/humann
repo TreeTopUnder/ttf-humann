@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "humann v3.9"
+exit 0
