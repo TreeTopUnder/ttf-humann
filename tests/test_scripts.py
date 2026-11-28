@@ -128,6 +128,10 @@ class SchemaTests(unittest.TestCase):
         for key in [
             "input",
             "outdir",
+            "genome",
+            "igenomes_base",
+            "igenomes_ignore",
+            "genomes",
             "host_bowtie2_index",
             "skip_host_removal",
             "metaphlan_db",
@@ -141,6 +145,9 @@ class SchemaTests(unittest.TestCase):
             "min_read_len",
         ]:
             self.assertIn(key, props)
+        self.assertFalse(props["genome"].get("hidden", False))
+        self.assertTrue(props["igenomes_base"].get("hidden"))
+        self.assertTrue(props["igenomes_ignore"].get("hidden"))
         self.assertTrue(props["host_bowtie2_index"].get("hidden"))
         self.assertTrue(props["metaphlan_db"].get("hidden"))
         self.assertTrue(props["humann_nucleotide_db"].get("hidden"))
@@ -155,6 +162,9 @@ class SchemaTests(unittest.TestCase):
             props["host_bowtie2_index"]["default"],
             "s3://codonyat/refdb/public/host/GRCh38_noalt_as",
         )
+        self.assertEqual(props["igenomes_base"]["default"], "s3://ngi-igenomes/igenomes")
+        self.assertFalse(props["igenomes_ignore"]["default"])
+        self.assertIsNone(props["genome"]["default"])
         self.assertEqual(
             props["humann_nucleotide_db"]["default"],
             "s3://codonyat/refdb/public/humann/v201901_v31/chocophlan/",
@@ -180,14 +190,28 @@ class SchemaTests(unittest.TestCase):
         config = (ROOT / "nextflow.config").read_text()
         self.assertIn("s3://codonyat/refdb/public/metaphlan4/mpa_vJun23_CHOCOPhlAnSGB_202403", config)
         self.assertIn("s3://codonyat/refdb/public/host/GRCh38_noalt_as", config)
+        self.assertIn("s3://ngi-igenomes/igenomes", config)
         self.assertIn("s3://codonyat/refdb/public/humann/v201901_v31/chocophlan/", config)
-        self.assertIn("version         = '0.1.0'", config)
+        self.assertIn("version         = '0.1.1'", config)
+        self.assertNotRegex(config, r"(?m)^\s*if\s*\(")
+        self.assertIn("includeConfig 'conf/igenomes.config'", config)
         self.assertIn("name            = 'ttf-humann'", config)
         test_config = (ROOT / "conf" / "test.config").read_text()
         self.assertIn("tests/fixtures/host_index", test_config)
+        self.assertIn("tests/fixtures/igenomes", test_config)
         self.assertIn("tests/fixtures/metaphlan_db", test_config)
         self.assertIn("tests/fixtures/humann_nucleotide", test_config)
         self.assertNotIn("s3://codonyat", test_config)
+        self.assertNotIn("s3://ngi-igenomes", test_config)
+        igenomes = (ROOT / "conf" / "igenomes.config").read_text()
+        for key in ("GRCh38", "GRCh37", "GRCm38", "CanFam3.1"):
+            self.assertIn(f"'{key}'", igenomes)
+        self.assertIn("Homo_sapiens/NCBI/GRCh38/Sequence/Bowtie2Index/", igenomes)
+        self.assertIn("Canis_familiaris/Ensembl/CanFam3.1/Sequence/Bowtie2Index/", igenomes)
+        self.assertNotIn("'GRCm39'", igenomes)
+        canfam = FIXTURES / "igenomes" / "Canis_familiaris" / "Ensembl" / "CanFam3.1" / "Sequence" / "Bowtie2Index"
+        self.assertTrue((canfam / "genome.1.bt2").exists())
+        self.assertTrue((canfam / "genome.rev.1.bt2").exists())
         self.assertIn("workflow.stubRun", test_config)
         self.assertIn("max_cpus               = 2", test_config)
         self.assertIn("max_memory             = '4.GB'", test_config)
@@ -207,6 +231,10 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("v201901_v31", readme)
         self.assertIn("v201901b", readme)
         self.assertIn("--taxonomic_profiles", readme)
+        self.assertIn("--genome CanFam3.1", readme)
+        usage = (ROOT / "docs" / "usage.md").read_text()
+        self.assertIn("--genome CanFam3.1", usage)
+        self.assertIn("s3://ngi-igenomes/igenomes", usage)
         workflow = (ROOT / "workflows" / "humann.nf").read_text()
         self.assertIn("BOWTIE2_ALIGN", workflow)
         self.assertRegex(workflow, r"true,\s*false")

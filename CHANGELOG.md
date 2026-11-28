@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.1.1 - 2026-11-28
+
+Optional iGenomes-based host filtering (nf-core convention).
+
+- `--genome` selects a host Bowtie2 index by Illumina iGenomes key (`CanFam3.1`, `GRCh38`, `GRCh37`, `GRCm38`, `hg38`, `mm10`, and the other standard nf-core keys in `conf/igenomes.config`). `--igenomes_base` defaults to `s3://ngi-igenomes/igenomes`. `--igenomes_ignore` skips the iGenomes lookup.
+- Precedence: explicit `--host_bowtie2_index` (non-default path) wins; else `--genome` iGenomes `Bowtie2Index`; else `s3://codonyat/refdb/public/host/GRCh38_noalt_as`. `--skip_host_removal` still skips Bowtie2 entirely.
+- Host indexes may be a directory of `*.bt2` / `*.bt2l` files (iGenomes basename `genome`) or a tarball (`UNTAR_HOST_INDEX`). Unknown `--genome` keys fail in Groovy with the available key list. `GRCm39` is not in Illumina iGenomes.
+- CI stub-run covers `--genome CanFam3.1` against a tiny local `igenomes_base` (no S3 download) and `--skip_host_removal`.
+- No `nf-schema` plugin and no `validation { }` block.
+
 ## 0.1.0 - 2026-11-28
 
 Initial TreeTopFlow HUMAnN 3.9 functional-profiling pipeline. Research use only. Not for clinical or diagnostic use.

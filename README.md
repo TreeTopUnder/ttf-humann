@@ -4,7 +4,7 @@ Shotgun functional profiling (HUMAnN 3.9) — a Nextflow DSL2 pipeline for TreeT
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.1.0` profiles Illumina shotgun metagenomes: fastp QC/trimming, optional Bowtie2 host removal, MetaPhlAn 4.1.1 taxonomic profiling, HUMAnN 3.9 gene-family and pathway tables, regroup/renorm, cohort join, MultiQC, and a pipeline versions file.
+Version `0.1.1` profiles Illumina shotgun metagenomes: fastp QC/trimming, optional Bowtie2 host removal (explicit index, `--genome` iGenomes key, or the default GRCh38_noalt_as prefix), MetaPhlAn 4.1.1 taxonomic profiling, HUMAnN 3.9 gene-family and pathway tables, regroup/renorm, cohort join, MultiQC, and a pipeline versions file.
 
 ## Inputs
 
@@ -28,15 +28,20 @@ The only required CLI parameters are `--input` and `--outdir`. Database location
 |---|---|---|
 | `--input` | required | Samplesheet CSV |
 | `--outdir` | required | Output directory (local or `s3://`) |
+| `--genome` | unset | iGenomes key for host removal (e.g. `CanFam3.1`, `GRCh38`, `GRCm38`). See [docs/usage.md](docs/usage.md) |
 | `--skip_host_removal` | `false` | Skip Bowtie2 host removal |
 | `--humann_renorm_units` | `cpm` | `humann_renorm_table --units` (`cpm` or `relab`) |
 | `--humann_regroup` | `uniref90_rxn` | Comma-separated `humann_regroup_table --groups` (e.g. `uniref90_ko,uniref90_level4ec`). `--humann_regroup none` skips regrouping |
+
+Host Bowtie2 index precedence: an explicit `--host_bowtie2_index` wins; otherwise `--genome` selects the iGenomes `Bowtie2Index` under `--igenomes_base` (default `s3://ngi-igenomes/igenomes`); otherwise the default GRCh38_noalt_as prefix is used. The index may be a directory of `*.bt2` / `*.bt2l` files (iGenomes basename is `genome`) or a `.tar` / `.tar.gz` archive.
 
 Hidden database defaults (override only for local copies or tests):
 
 | Parameter | Default |
 |---|---|
 | `--host_bowtie2_index` | `s3://codonyat/refdb/public/host/GRCh38_noalt_as` |
+| `--igenomes_base` | `s3://ngi-igenomes/igenomes` |
+| `--igenomes_ignore` | `false` |
 | `--metaphlan_db` | `s3://codonyat/refdb/public/metaphlan4/mpa_vJun23_CHOCOPhlAnSGB_202403` |
 | `--metaphlan_index` | `mpa_vJun23_CHOCOPhlAnSGB_202403` |
 | `--humann_nucleotide_db` | `s3://codonyat/refdb/public/humann/v201901_v31/chocophlan/` |
@@ -86,7 +91,7 @@ Defaults are unpacked prefixes on S3 (`s3://codonyat/refdb/public/...`), mirrore
 
 | Resource | Version | Default S3 prefix |
 |---|---|---|
-| Host genome | GRCh38_noalt_as | `s3://codonyat/refdb/public/host/GRCh38_noalt_as` |
+| Host genome | GRCh38_noalt_as (or `--genome` iGenomes Bowtie2) | `s3://codonyat/refdb/public/host/GRCh38_noalt_as` |
 | MetaPhlAn 4 | `mpa_vJun23_CHOCOPhlAnSGB_202403` | `s3://codonyat/refdb/public/metaphlan4/mpa_vJun23_CHOCOPhlAnSGB_202403` |
 | HUMAnN nucleotide | ChocoPhlAn **v201901_v31** | `s3://codonyat/refdb/public/humann/v201901_v31/chocophlan/` |
 | HUMAnN protein | UniRef90 **v201901b** (Diamond) | `s3://codonyat/refdb/public/humann/v201901b/uniref90_diamond/` |
@@ -102,6 +107,26 @@ Labels match ttf-metaphlan (`process_single` / `_low` / `_medium` / `_high`). **
 nextflow run . \
   --input samplesheet.csv \
   --outdir results \
+  -profile docker
+```
+
+Dog host (Illumina iGenomes CanFam3.1 Bowtie2 index):
+
+```bash
+nextflow run . \
+  --input samplesheet.csv \
+  --outdir results \
+  --genome CanFam3.1 \
+  -profile docker
+```
+
+Skip host removal:
+
+```bash
+nextflow run . \
+  --input samplesheet.csv \
+  --outdir results \
+  --skip_host_removal \
   -profile docker
 ```
 
@@ -121,6 +146,7 @@ Stub-run (DAG compile, no containers required):
 ```bash
 nextflow run . -profile test -stub-run --outdir results_host
 nextflow run . -profile test -stub-run --skip_host_removal --outdir results_nohost
+nextflow run . -profile test -stub-run --genome CanFam3.1 --host_bowtie2_index none --outdir results_genome
 nextflow run . -profile test -stub-run --taxonomic_profiles tests/fixtures/profiles --outdir results_profiles
 ```
 

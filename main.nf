@@ -17,9 +17,14 @@ def helpMessage() {
           --outdir            Output directory
 
         Optional:
+          --genome            iGenomes key for host removal (e.g. CanFam3.1, GRCh38, GRCm38)
+          --igenomes_base     iGenomes prefix (default: s3://ngi-igenomes/igenomes)
           --skip_host_removal Skip Bowtie2 host read removal (default: false)
           --humann_renorm_units  cpm | relab (default: cpm)
           --humann_regroup       Comma-separated regroup mappings (default: uniref90_rxn)
+
+        Host index precedence: explicit --host_bowtie2_index, else --genome iGenomes
+        Bowtie2 dir, else the default GRCh38_noalt_as prefix.
 
         Databases are hidden defaults (override only if you host local copies):
           --host_bowtie2_index      s3://codonyat/refdb/public/host/GRCh38_noalt_as
@@ -115,6 +120,86 @@ def parseRegroupList(raw) {
     }
 }
 
+def isUnsetParam(raw) {
+    if (raw == null || raw instanceof Boolean) {
+        return true
+    }
+    def value = raw.toString().trim()
+    return !value || ['none', 'null', 'false', 'true', 'skip'].contains(value.toLowerCase())
+}
+
+def availableIgenomesBowtie2Keys() {
+    def genomes = params.genomes ?: [:]
+    return genomes.findAll { _key, spec -> spec instanceof Map && spec.bowtie2 }.keySet().sort()
+}
+
+def igenomesBowtie2Dir(genomeKey) {
+    def genomes = params.genomes ?: [:]
+    if (!genomes.containsKey(genomeKey)) {
+        def keys = availableIgenomesBowtie2Keys().join(', ')
+        error "Unknown genome key '${genomeKey}'. Available iGenomes keys with a Bowtie2 index: ${keys}. Pass --host_bowtie2_index for a custom index, or --skip_host_removal to skip host filtering. GRCm39 is not in Illumina iGenomes."
+    }
+    def spec = genomes[genomeKey]
+    def bowtie2 = spec instanceof Map ? spec.bowtie2 : null
+    if (!bowtie2) {
+        error "Genome '${genomeKey}' is defined in conf/igenomes.config but has no bowtie2 index. Pass --host_bowtie2_index for a custom index."
+    }
+    return bowtie2.toString()
+}
+
+def resolveHostBowtie2Index() {
+    def defaultHost = 's3://codonyat/refdb/public/host/GRCh38_noalt_as'
+    if (params.skip_host_removal) {
+        return null
+    }
+
+    def explicit = isUnsetParam(params.host_bowtie2_index) ? null : normalizeRefPath(params.host_bowtie2_index)
+    def usingDefaultHost = !explicit || explicit == defaultHost
+    def genomeKey = isUnsetParam(params.genome) ? null : params.genome.toString().trim()
+
+    if (explicit && !usingDefaultHost) {
+        return explicit
+    }
+
+    if (genomeKey) {
+        if (params.igenomes_ignore) {
+            log.warn "Ignoring --genome ${genomeKey} because --igenomes_ignore is set; using ${explicit ?: defaultHost}"
+        } else {
+            return normalizeRefPath(igenomesBowtie2Dir(genomeKey))
+        }
+    }
+
+    return explicit ?: defaultHost
+}
+
+def stageBowtie2Index(path) {
+    def dir = normalizeRefPath(path)
+    if (!dir) {
+        return null
+    }
+    if (isArchive(dir)) {
+        return file(dir)
+    }
+
+    def collected = []
+    ['bt2', 'bt2l'].each { ext ->
+        def matches = file("${dir}/*.${ext}")
+        if (matches instanceof Collection) {
+            collected.addAll(matches)
+        } else if (matches) {
+            collected.add(matches)
+        }
+    }
+    def existing = collected.findAll { f ->
+        def value = f.toString()
+        value.contains('://') || f.exists()
+    }
+    if (existing) {
+        return existing
+    }
+    return file(dir, type: 'dir')
+}
+
 workflow {
     workflow.onComplete = {
         log.info(workflow.success ? "ttf-humann completed successfully (research use only)" : "ttf-humann failed")
@@ -131,8 +216,12 @@ workflow {
     if (!params.outdir) {
         error "Missing required parameter --outdir"
     }
-    if (!params.skip_host_removal && !params.host_bowtie2_index) {
-        error "Missing --host_bowtie2_index (required unless --skip_host_removal)"
+    def host_bowtie2_index = resolveHostBowtie2Index()
+    if (!params.skip_host_removal && !host_bowtie2_index) {
+        error "Missing --host_bowtie2_index (required unless --skip_host_removal or --genome)"
+    }
+    if (!params.skip_host_removal) {
+        log.info "Host Bowtie2 index: ${host_bowtie2_index}"
     }
     if (!params.taxonomic_profiles && !params.metaphlan_db) {
         error "Missing --metaphlan_db (required unless --taxonomic_profiles is set)"
@@ -155,9 +244,9 @@ workflow {
         .splitCsv(header: true)
         .map { row -> createFastqChannel(row) }
 
-    def host_index_file = params.host_bowtie2_index ? asRefFile(params.host_bowtie2_index) : null
-    ch_host_index_archive = (!params.skip_host_removal && host_index_file && isArchive(params.host_bowtie2_index)) ? Channel.of([[id: 'host_index'], host_index_file]) : Channel.empty()
-    ch_host_index_dir     = (!params.skip_host_removal && host_index_file && !isArchive(params.host_bowtie2_index)) ? Channel.value([[id: 'host_index'], host_index_file]) : Channel.empty()
+    def host_index_staged = host_bowtie2_index ? stageBowtie2Index(host_bowtie2_index) : null
+    ch_host_index_archive = (!params.skip_host_removal && host_index_staged && isArchive(host_bowtie2_index)) ? Channel.of([[id: 'host_index'], host_index_staged]) : Channel.empty()
+    ch_host_index_dir     = (!params.skip_host_removal && host_index_staged && !isArchive(host_bowtie2_index)) ? Channel.value([[id: 'host_index'], host_index_staged]) : Channel.empty()
 
     def metaphlan_db_file = params.metaphlan_db ? asRefFile(params.metaphlan_db) : null
     ch_metaphlan_db_archive = (!params.taxonomic_profiles && metaphlan_db_file && isArchive(params.metaphlan_db)) ? Channel.of([[id: 'metaphlan_db'], metaphlan_db_file]) : Channel.empty()
@@ -187,6 +276,7 @@ workflow {
         ch_humann_prot_dir,
         ch_humann_util_archive,
         ch_humann_util_dir,
-        parseRegroupList(params.humann_regroup)
+        parseRegroupList(params.humann_regroup),
+        host_bowtie2_index ?: ''
     )
 }

@@ -67,6 +67,29 @@ jobs:
         run: NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run --outdir results_host
       - name: Stub-run skipping host removal
         run: NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run --skip_host_removal --outdir results_nohost
+      - name: Stub-run with --genome CanFam3.1 against local igenomes_base
+        run: |
+          NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run \
+            --genome CanFam3.1 \
+            --host_bowtie2_index none \
+            --outdir results_genome
+      - name: Unknown --genome key must fail clearly
+        run: |
+          set -euo pipefail
+          set +e
+          NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run \
+            --genome NotARealGenome \
+            --host_bowtie2_index none \
+            --outdir results_badgenome > badgenome.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "expected unknown genome key to fail"
+            cat badgenome.log
+            exit 1
+          fi
+          grep -q "Unknown genome key 'NotARealGenome'" badgenome.log
+          grep -q "CanFam3.1" badgenome.log
       - name: Stub-run with precomputed taxonomic profiles
         run: NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run --taxonomic_profiles tests/fixtures/profiles --outdir results_profiles
       - name: Confirm expected stub outputs
@@ -89,6 +112,8 @@ jobs:
           test -f results_host/multiqc/multiqc_report.html
           test ! -e results_nohost/host_removal/sample1.bowtie2.log
           test -f results_nohost/humann/joined/genefamilies.tsv
+          test -f results_genome/host_removal/sample1.bowtie2.log
+          test -f results_genome/humann/joined/genefamilies.tsv
           test ! -e results_profiles/metaphlan/sample1_profile.txt
           test -f results_profiles/humann/joined/genefamilies.tsv
           test ! -d results_host/humann/sample1/sample1_humann_temp
