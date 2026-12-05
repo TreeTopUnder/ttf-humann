@@ -162,8 +162,10 @@ class SchemaTests(unittest.TestCase):
             props["host_bowtie2_index"]["default"],
             "s3://codonyat/refdb/public/host/GRCh38_noalt_as",
         )
-        self.assertEqual(props["igenomes_base"]["default"], "s3://ngi-igenomes/igenomes")
+        self.assertIsNone(props["igenomes_base"]["default"])
         self.assertFalse(props["igenomes_ignore"]["default"])
+        self.assertNotIn("s3://ngi-igenomes", json.dumps(props["igenomes_base"]))
+        self.assertIn("locally pre-staged", props["igenomes_base"]["description"])
         self.assertIsNone(props["genome"]["default"])
         self.assertEqual(
             props["humann_nucleotide_db"]["default"],
@@ -190,9 +192,10 @@ class SchemaTests(unittest.TestCase):
         config = (ROOT / "nextflow.config").read_text()
         self.assertIn("s3://codonyat/refdb/public/metaphlan4/mpa_vJun23_CHOCOPhlAnSGB_202403", config)
         self.assertIn("s3://codonyat/refdb/public/host/GRCh38_noalt_as", config)
-        self.assertIn("s3://ngi-igenomes/igenomes", config)
+        self.assertNotIn("s3://ngi-igenomes", config)
+        self.assertRegex(config, r"(?m)^\s*igenomes_base\s*=\s*null\s*$")
         self.assertIn("s3://codonyat/refdb/public/humann/v201901_v31/chocophlan/", config)
-        self.assertIn("version         = '0.1.1'", config)
+        self.assertIn("version         = '0.1.2'", config)
         self.assertNotRegex(config, r"(?m)^\s*if\s*\(")
         self.assertIn("includeConfig 'conf/igenomes.config'", config)
         self.assertIn("name            = 'ttf-humann'", config)
@@ -208,7 +211,9 @@ class SchemaTests(unittest.TestCase):
             self.assertIn(f"'{key}'", igenomes)
         self.assertIn("Homo_sapiens/NCBI/GRCh38/Sequence/Bowtie2Index/", igenomes)
         self.assertIn("Canis_familiaris/Ensembl/CanFam3.1/Sequence/Bowtie2Index/", igenomes)
+        self.assertIn("${params.igenomes_base}/Canis_familiaris/Ensembl/CanFam3.1/Sequence/Bowtie2Index/", igenomes)
         self.assertNotIn("'GRCm39'", igenomes)
+        self.assertNotIn("s3://ngi-igenomes", igenomes)
         canfam = FIXTURES / "igenomes" / "Canis_familiaris" / "Ensembl" / "CanFam3.1" / "Sequence" / "Bowtie2Index"
         self.assertTrue((canfam / "genome.1.bt2").exists())
         self.assertTrue((canfam / "genome.rev.1.bt2").exists())
@@ -232,9 +237,12 @@ class SchemaTests(unittest.TestCase):
         self.assertIn("v201901b", readme)
         self.assertIn("--taxonomic_profiles", readme)
         self.assertIn("--genome CanFam3.1", readme)
+        self.assertIn("--igenomes_base /path/to/igenomes", readme)
+        self.assertNotIn("s3://ngi-igenomes", readme)
         usage = (ROOT / "docs" / "usage.md").read_text()
         self.assertIn("--genome CanFam3.1", usage)
-        self.assertIn("s3://ngi-igenomes/igenomes", usage)
+        self.assertIn("--igenomes_base /data/igenomes", usage)
+        self.assertNotIn("s3://ngi-igenomes", usage)
         workflow = (ROOT / "workflows" / "humann.nf").read_text()
         self.assertIn("BOWTIE2_ALIGN", workflow)
         self.assertRegex(workflow, r"true,\s*false")
@@ -248,6 +256,42 @@ class SchemaTests(unittest.TestCase):
         self.assertGreaterEqual(len(r1[1]), 70)
         quals = set("".join(r1[3::4]))
         self.assertLess(min(ord(c) for c in quals), 59)
+
+    def test_ngi_igenomes_uri_only_in_error_text(self) -> None:
+        needle = "s3://ngi-igenomes"
+        main_nf = (ROOT / "main.nf").read_text()
+        self.assertIn("must not start with s3://ngi-igenomes", main_nf)
+        self.assertIn("Parameter --igenomes_base is required when --genome is set", main_nf)
+        skip_parts = {".git", ".nextflow", "work", "__pycache__", "results_host", "results_genome"}
+        skip_suffixes = {".bt2", ".bt2l", ".fastq.gz", ".pkl", ".nwk", ".dmnd"}
+        hits: list[str] = []
+        for path in ROOT.rglob("*"):
+            if not path.is_file():
+                continue
+            if any(part in skip_parts for part in path.parts):
+                continue
+            if path.suffix in skip_suffixes or path.name.endswith(".fastq.gz"):
+                continue
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            if needle not in text:
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            if rel == "main.nf":
+                for line in text.splitlines():
+                    if needle in line:
+                        stripped = line.strip()
+                        self.assertTrue(
+                            stripped.startswith("error ") or stripped.startswith("return raw.toString"),
+                            f"main.nf mentions {needle} outside error text: {stripped}",
+                        )
+                continue
+            if rel in {".github/workflows/ci.yml", "tests/test_scripts.py"}:
+                continue
+            hits.append(rel)
+        self.assertEqual(hits, [], f"{needle} must only appear in error text, CI fail-fast, and this test: {hits}")
 
 
 if __name__ == "__main__":

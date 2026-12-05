@@ -18,7 +18,7 @@ def helpMessage() {
 
         Optional:
           --genome            iGenomes key for host removal (e.g. CanFam3.1, GRCh38, GRCm38)
-          --igenomes_base     iGenomes prefix (default: s3://ngi-igenomes/igenomes)
+          --igenomes_base     Locally pre-staged iGenomes tree (required with --genome; unset by default)
           --skip_host_removal Skip Bowtie2 host read removal (default: false)
           --humann_renorm_units  cpm | relab (default: cpm)
           --humann_regroup       Comma-separated regroup mappings (default: uniref90_rxn)
@@ -133,7 +133,24 @@ def availableIgenomesBowtie2Keys() {
     return genomes.findAll { _key, spec -> spec instanceof Map && spec.bowtie2 }.keySet().sort()
 }
 
+def isForbiddenNgiIgenomesBase(raw) {
+    if (isUnsetParam(raw)) {
+        return false
+    }
+    return raw.toString().trim().startsWith('s3://ngi-igenomes')
+}
+
+def requireIgenomesBaseForGenome(genomeKey) {
+    if (isForbiddenNgiIgenomesBase(params.igenomes_base)) {
+        error "Parameter --igenomes_base must not start with s3://ngi-igenomes. That bucket is not allowed (AWS Batch returns 403). Pass --igenomes_base pointing at a locally pre-staged iGenomes copy, or use --host_bowtie2_index instead of --genome."
+    }
+    if (isUnsetParam(params.igenomes_base)) {
+        error "Parameter --igenomes_base is required when --genome is set (got --genome ${genomeKey}). This pipeline does not ship a default iGenomes bucket. Pass --igenomes_base pointing at a locally pre-staged iGenomes copy so --genome ${genomeKey} resolves to <base>/<Species>/<Source>/<Build>/Sequence/Bowtie2Index/, or use --host_bowtie2_index for a custom Bowtie2 index."
+    }
+}
+
 def igenomesBowtie2Dir(genomeKey) {
+    requireIgenomesBaseForGenome(genomeKey)
     def genomes = params.genomes ?: [:]
     if (!genomes.containsKey(genomeKey)) {
         def keys = availableIgenomesBowtie2Keys().join(', ')
@@ -215,6 +232,9 @@ workflow {
     }
     if (!params.outdir) {
         error "Missing required parameter --outdir"
+    }
+    if (isForbiddenNgiIgenomesBase(params.igenomes_base)) {
+        error "Parameter --igenomes_base must not start with s3://ngi-igenomes. That bucket is not allowed (AWS Batch returns 403). Pass --igenomes_base pointing at a locally pre-staged iGenomes copy, or use --host_bowtie2_index instead of --genome."
     }
     def host_bowtie2_index = resolveHostBowtie2Index()
     if (!params.skip_host_removal && !host_bowtie2_index) {

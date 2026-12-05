@@ -4,7 +4,7 @@ Shotgun functional profiling (HUMAnN 3.9) — a Nextflow DSL2 pipeline for TreeT
 
 **Research use only. Not for clinical or diagnostic use.**
 
-Version `0.1.1` profiles Illumina shotgun metagenomes: fastp QC/trimming, optional Bowtie2 host removal (explicit index, `--genome` iGenomes key, or the default GRCh38_noalt_as prefix), MetaPhlAn 4.1.1 taxonomic profiling, HUMAnN 3.9 gene-family and pathway tables, regroup/renorm, cohort join, MultiQC, and a pipeline versions file.
+Version `0.1.2` profiles Illumina shotgun metagenomes: fastp QC/trimming, optional Bowtie2 host removal (explicit index, `--genome` iGenomes key with a local `--igenomes_base`, or the default GRCh38_noalt_as prefix), MetaPhlAn 4.1.1 taxonomic profiling, HUMAnN 3.9 gene-family and pathway tables, regroup/renorm, cohort join, MultiQC, and a pipeline versions file.
 
 ## Inputs
 
@@ -33,14 +33,14 @@ The only required CLI parameters are `--input` and `--outdir`. Database location
 | `--humann_renorm_units` | `cpm` | `humann_renorm_table --units` (`cpm` or `relab`) |
 | `--humann_regroup` | `uniref90_rxn` | Comma-separated `humann_regroup_table --groups` (e.g. `uniref90_ko,uniref90_level4ec`). `--humann_regroup none` skips regrouping |
 
-Host Bowtie2 index precedence: an explicit `--host_bowtie2_index` wins; otherwise `--genome` selects the iGenomes `Bowtie2Index` under `--igenomes_base` (default `s3://ngi-igenomes/igenomes`); otherwise the default GRCh38_noalt_as prefix is used. The index may be a directory of `*.bt2` / `*.bt2l` files (iGenomes basename is `genome`) or a `.tar` / `.tar.gz` archive.
+Host Bowtie2 index precedence: an explicit `--host_bowtie2_index` wins; otherwise `--genome` selects the iGenomes `Bowtie2Index` under `--igenomes_base` (a locally pre-staged iGenomes copy; unset by default); otherwise the default GRCh38_noalt_as prefix is used. `--genome` fails if `--igenomes_base` is unset. `--host_bowtie2_index` does not need `--igenomes_base`. The index may be a directory of `*.bt2` / `*.bt2l` files (iGenomes basename is `genome`) or a `.tar` / `.tar.gz` archive.
 
 Hidden database defaults (override only for local copies or tests):
 
 | Parameter | Default |
 |---|---|
 | `--host_bowtie2_index` | `s3://codonyat/refdb/public/host/GRCh38_noalt_as` |
-| `--igenomes_base` | `s3://ngi-igenomes/igenomes` |
+| `--igenomes_base` | unset (required with `--genome`; pass a local pre-staged iGenomes copy) |
 | `--igenomes_ignore` | `false` |
 | `--metaphlan_db` | `s3://codonyat/refdb/public/metaphlan4/mpa_vJun23_CHOCOPhlAnSGB_202403` |
 | `--metaphlan_index` | `mpa_vJun23_CHOCOPhlAnSGB_202403` |
@@ -110,13 +110,14 @@ nextflow run . \
   -profile docker
 ```
 
-Dog host (Illumina iGenomes CanFam3.1 Bowtie2 index):
+Dog host (Illumina iGenomes CanFam3.1 Bowtie2 index). `--genome` needs `--igenomes_base` pointing at a locally pre-staged iGenomes copy so the index resolves as `<base>/Canis_familiaris/Ensembl/CanFam3.1/Sequence/Bowtie2Index/`:
 
 ```bash
 nextflow run . \
   --input samplesheet.csv \
   --outdir results \
   --genome CanFam3.1 \
+  --igenomes_base /path/to/igenomes \
   -profile docker
 ```
 

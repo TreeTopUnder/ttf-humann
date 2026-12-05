@@ -38,17 +38,17 @@
                 "genome": {
                     "type": "string",
                     "default": null,
-                    "description": "iGenomes key for host-read removal (e.g. CanFam3.1, GRCh38, GRCm38, hg38, mm10). Uses the Bowtie2Index under --igenomes_base. An explicit --host_bowtie2_index wins over --genome. GRCm39 is not in Illumina iGenomes.",
-                    "help_text": "Pick the host species by Illumina iGenomes key instead of a Bowtie2 path. Example: --genome CanFam3.1. Unknown keys fail with the list of available genomes. Use --skip_host_removal to skip host filtering entirely.",
+                    "description": "iGenomes key for host-read removal (e.g. CanFam3.1, GRCh38, GRCm38, hg38, mm10). Requires --igenomes_base pointing at a locally pre-staged iGenomes copy. An explicit --host_bowtie2_index wins over --genome. GRCm39 is not in Illumina iGenomes.",
+                    "help_text": "Pick the host species by Illumina iGenomes key instead of a Bowtie2 path. Example: --genome CanFam3.1 --igenomes_base /data/igenomes. --genome fails if --igenomes_base is unset. Unknown keys fail with the list of available genomes. Use --skip_host_removal to skip host filtering entirely.",
                     "fa_icon": "fas fa-dna"
                 },
                 "igenomes_base": {
                     "type": "string",
                     "format": "directory-path",
-                    "default": "s3://ngi-igenomes/igenomes",
-                    "description": "Base directory or URL for Illumina iGenomes (nf-core convention). AWS Batch workers must be able to read this bucket when --genome is used without a local --igenomes_base.",
-                    "help_text": "Default is the public NGI iGenomes S3 prefix. Override with a local mirror for air-gapped or CI runs (e.g. --igenomes_base tests/fixtures/igenomes).",
-                    "fa_icon": "fas fa-cloud-download-alt",
+                    "default": null,
+                    "description": "Base directory of a locally pre-staged Illumina iGenomes tree. Required when --genome is set. Unset by default; the platform config supplies this at runtime. Do not use an external iGenomes S3 bucket.",
+                    "help_text": "Pass --igenomes_base pointing at a local pre-staged iGenomes copy so --genome <key> resolves to <base>/<Species>/<Source>/<Build>/Sequence/Bowtie2Index/. Example: --igenomes_base /data/igenomes. CI uses tests/fixtures/igenomes.",
+                    "fa_icon": "fas fa-folder-open",
                     "hidden": true
                 },
                 "igenomes_ignore": {
