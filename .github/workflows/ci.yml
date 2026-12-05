@@ -69,10 +69,53 @@ jobs:
         run: NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run --skip_host_removal --outdir results_nohost
       - name: Stub-run with --genome CanFam3.1 against local igenomes_base
         run: |
+          set -euo pipefail
           NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run \
             --genome CanFam3.1 \
             --host_bowtie2_index none \
-            --outdir results_genome
+            --outdir results_genome 2>&1 | tee results_genome.log
+          grep -E 'Host Bowtie2 index:.*tests/fixtures/igenomes/Canis_familiaris/Ensembl/CanFam3.1/Sequence/Bowtie2Index' results_genome.log
+          ! grep -q 's3://ngi-igenomes' results_genome.log
+      - name: --genome without igenomes_base must fail fast
+        run: |
+          set -euo pipefail
+          set +e
+          NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run \
+            --genome CanFam3.1 \
+            --host_bowtie2_index none \
+            --igenomes_base none \
+            --outdir results_nobase > nobase.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "expected --genome without --igenomes_base to fail"
+            cat nobase.log
+            exit 1
+          fi
+          grep -q "Parameter --igenomes_base is required when --genome is set" nobase.log
+      - name: igenomes_base s3://ngi-igenomes must fail fast
+        run: |
+          set -euo pipefail
+          set +e
+          NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run \
+            --genome CanFam3.1 \
+            --host_bowtie2_index none \
+            --igenomes_base s3://ngi-igenomes/igenomes \
+            --outdir results_ngi > ngi.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "expected s3://ngi-igenomes igenomes_base to fail"
+            cat ngi.log
+            exit 1
+          fi
+          grep -q "Parameter --igenomes_base must not start with s3://ngi-igenomes" ngi.log
+      - name: --host_bowtie2_index still works without igenomes_base
+        run: |
+          NXF_SYNTAX_PARSER=v1 nextflow run . -profile test -stub-run \
+            --igenomes_base none \
+            --outdir results_host_nobase
+          test -f results_host_nobase/host_removal/sample1.bowtie2.log
       - name: Unknown --genome key must fail clearly
         run: |
           set -euo pipefail

@@ -2,11 +2,19 @@
 
 All notable changes to this project are documented in this file.
 
+## 0.1.2 - 2026-12-05
+
+`--igenomes_base` is unset by default. `--genome` requires a locally pre-staged iGenomes copy.
+
+- Default `igenomes_base` is `null`. iGenomes keys in `conf/igenomes.config` (including `CanFam3.1`) still resolve as `${params.igenomes_base}/<Species>/<Source>/<Build>/Sequence/Bowtie2Index/`. The platform config supplies `--igenomes_base` at runtime; this repo does not hardcode a bucket.
+- Fail fast if `--genome` is set and `--igenomes_base` is unset, or if `--igenomes_base` points at the public NGI iGenomes S3 prefix (AWS Batch returns 403). `--host_bowtie2_index` still works without `--igenomes_base`. Host filtering stays optional when neither `--genome` nor a custom index is set.
+- README, schema, and usage document how to pass `--igenomes_base` pointing at a local pre-staged iGenomes tree. CI stub-runs cover both fail-fast errors and `--genome CanFam3.1` against `tests/fixtures/igenomes`.
+
 ## 0.1.1 - 2026-11-28
 
 Optional iGenomes-based host filtering (nf-core convention).
 
-- `--genome` selects a host Bowtie2 index by Illumina iGenomes key (`CanFam3.1`, `GRCh38`, `GRCh37`, `GRCm38`, `hg38`, `mm10`, and the other standard nf-core keys in `conf/igenomes.config`). `--igenomes_base` defaults to `s3://ngi-igenomes/igenomes`. `--igenomes_ignore` skips the iGenomes lookup.
+- `--genome` selects a host Bowtie2 index by Illumina iGenomes key (`CanFam3.1`, `GRCh38`, `GRCh37`, `GRCm38`, `hg38`, `mm10`, and the other standard nf-core keys in `conf/igenomes.config`). `--igenomes_base` defaulted to a public NGI iGenomes S3 prefix (removed in 0.1.2). `--igenomes_ignore` skips the iGenomes lookup.
 - Precedence: explicit `--host_bowtie2_index` (non-default path) wins; else `--genome` iGenomes `Bowtie2Index`; else `s3://codonyat/refdb/public/host/GRCh38_noalt_as`. `--skip_host_removal` still skips Bowtie2 entirely.
 - Host indexes may be a directory of `*.bt2` / `*.bt2l` files (iGenomes basename `genome`) or a tarball (`UNTAR_HOST_INDEX`). Unknown `--genome` keys fail in Groovy with the available key list. `GRCm39` is not in Illumina iGenomes.
 - CI stub-run covers `--genome CanFam3.1` against a tiny local `igenomes_base` (no S3 download) and `--skip_host_removal`.
